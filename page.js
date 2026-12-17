@@ -5,6 +5,9 @@ import { tests as initialTests, candidates as initialCandidates, reviews, jobs }
 import { createClient } from '../../lib/supabase/client';
 import MasterDataSettings from '../../components/MasterDataSettings';
 import '../sidebar-fix.css';
+import '../ui-extras.css';
+
+const DEMO_PAGES = ['overview', 'candidates', 'assignments', 'results', 'mapping', 'reports', 'users'];
 
 const navGroups = [
   { label:'WORKSPACE', items:[['Overview','overview',LayoutDashboard],['Candidates','candidates',Users],['Test assignments','assignments',ClipboardCheck],['Results & evaluation','results',FileCheck2]] },
@@ -32,6 +35,14 @@ export default function Home() {
   const [selected,setSelected] = useState(null);
   const [notice,setNotice] = useState('');
   const [candidateTab,setCandidateTab] = useState('To do');
+  const [today,setToday] = useState('');
+  const [greeting,setGreeting] = useState('Welcome back');
+  useEffect(()=>{
+    const now = new Date();
+    setToday(now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).toUpperCase());
+    const h = now.getHours();
+    setGreeting(h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
+  },[]);
   const [testAnswer,setTestAnswer] = useState('');
   const [testStarted,setTestStarted] = useState(false);
   const [testSubmitted,setTestSubmitted] = useState(false);
@@ -206,8 +217,9 @@ export default function Home() {
   const topbar = <header className="topbar"><button className="icon-btn hamburger" onClick={()=>setMobileNav(true)}>☰</button><div className="breadcrumb">Workspace <ChevronRight size={14}/><b>{pageLabel(page)}</b></div><div className="top-actions"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search anything..."/></div><button className="icon-btn notification" onClick={()=>toast('You are all caught up.')}><Bell size={18}/><i/></button><div className="top-avatar">AP</div></div></header>;
 
   return <div className="app-shell">{sidebar}<div className="main-shell">{topbar}<main className="main-content">
+    {DEMO_PAGES.includes(page)&&<div className="demo-banner" role="note"><CircleHelp size={18}/><div><b>Demo data.</b> The numbers, names and actions on this page are sample content for design preview and are not connected to the database yet. Live data is available in <b>Test library</b> and <b>Settings</b>.</div></div>}
     {page==='overview'&&<>
-      <SectionTitle eyebrow="WEDNESDAY, 16 DECEMBER 2026" title="Good evening, Anupong" description="Here’s what’s happening across your recruitment assessments today." action={<button className="btn primary" onClick={()=>setModal('assignment')}><Plus size={16}/> Create assessment</button>}/>
+      <SectionTitle eyebrow={today || 'TODAY'} title={greeting} description="Here’s what’s happening across your recruitment assessments today." action={<button className="btn primary" onClick={()=>setModal('assignment')}><Plus size={16}/> Create assessment</button>}/>
       <div className="metric-grid"><Metric label="Total assessments" value="128" delta="12.8%" sub="vs. last month" icon={ClipboardCheck}/><Metric label="In progress" value="24" delta="8.2%" sub="candidates testing" icon={Clock3}/><Metric label="Pending review" value="12" delta="3 new" sub="awaiting evaluation" icon={FileCheck2}/><Metric label="Completed" value="92" delta="18.4%" sub="this month" icon={CheckCircle2}/></div>
       <div className="dashboard-grid"><section className="card activity-card"><div className="card-heading"><div><h2>Assessment activity</h2><p>Candidate progress across all active assessments</p></div><button className="text-btn" onClick={()=>changePage('reports')}>View report <ArrowRight size={14}/></button></div><div className="activity-chart"><div className="chart-y"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div><div className="chart-area"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><div className="bars">{[['Mon',24,15],['Tue',31,18],['Wed',27,13],['Thu',35,22],['Fri',29,16],['Sat',18,9],['Sun',22,12]].map(([d,a,b])=><div className="bar-col" key={d}><div className="bar-pair"><i style={{height:`${a*2.2}px`}}/><i style={{height:`${b*2.2}px`}}/></div><span>{d}</span></div>)}</div></div><div className="chart-legend"><span><i className="legend-yellow"/>Assessments sent</span><span><i className="legend-gray"/>Completed</span></div></div></section>
       <section className="card distribution-card"><div className="card-heading"><div><h2>Assessment status</h2><p>Current candidate pipeline</p></div><button className="icon-btn"><MoreHorizontal size={18}/></button></div><div className="donut-wrap"><div className="donut"><div><b>128</b><small>Total</small></div></div></div><div className="status-list"><div><span><i className="dot yellow"/>Completed</span><b>72% <small>92</small></b></div><div><span><i className="dot blue"/>In progress</span><b>19% <small>24</small></b></div><div><span><i className="dot pale"/>Pending</span><b>9% <small>12</small></b></div></div></section></div>
@@ -256,6 +268,8 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
   const [masters, setMasters] = useState({ organizations: [], families: [], positions: [], levels: [] });
   const [activeVersionId, setActiveVersionId] = useState(null);
   const [newVersion, setNewVersion] = useState({ version_number: '', change_summary: '', effective_date: '' });
+  const [compFormVersion, setCompFormVersion] = useState(null);
+  const [compDraft, setCompDraft] = useState({ name: '', component_type: 'ASSESSMENT', duration: '' });
   const [versionFile, setVersionFile] = useState(null);
   const [selectedCompetencies, setSelectedCompetencies] = useState([]);
   const [competencyNotes, setCompetencyNotes] = useState({});
@@ -523,28 +537,34 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
     finally { setSaving(false); }
   };
 
+  const openComponentForm = version => {
+    if (!isDraftVersion(version)) { setError('Components are locked for non-Draft Versions. Create a new Version to make changes.'); return; }
+    setError('');
+    setCompDraft({ name: '', component_type: 'ASSESSMENT', duration: '' });
+    setCompFormVersion(version.id);
+  };
+
   const saveVersionComponents = async version => {
     if (!isDraftVersion(version)) { setError('Components are locked for non-Draft Versions. Create a new Version to make changes.'); return; }
-    const name = window.prompt('Component name');
-    if (!name?.trim()) return;
-    const componentType = window.prompt('Component type: ASSESSMENT, CASE_STUDY, INTERVIEW or OTHER', 'ASSESSMENT');
-    const allowedTypes = ['ASSESSMENT','CASE_STUDY','INTERVIEW','OTHER'];
-    if (!allowedTypes.includes((componentType || '').trim().toUpperCase())) { setError('Invalid component type.'); return; }
-    const durationText = window.prompt('Duration in minutes (optional)', '');
+    const name = compDraft.name.trim();
+    if (!name) { setError('Component name is required.'); return; }
+    const durationText = String(compDraft.duration).trim();
     const duration = durationText === '' ? null : Number(durationText);
     if (duration !== null && (!Number.isInteger(duration) || duration < 0)) { setError('Duration must be a non-negative whole number.'); return; }
-    const { data: existing } = await supabase.from('test_components').select('sort_order').eq('test_version_id', version.id).order('sort_order', { ascending: false }).limit(1);
     setSaving(true); setError('');
     try {
+      const { data: existing, error: orderError } = await supabase.from('test_components').select('sort_order').eq('test_version_id', version.id).order('sort_order', { ascending: false }).limit(1);
+      if (orderError) throw orderError;
       const { error: insertError } = await supabase.from('test_components').insert({
         test_version_id: version.id,
-        name: name.trim(),
-        component_type: componentType.trim().toUpperCase(),
+        name,
+        component_type: compDraft.component_type,
         duration_minutes: duration,
         sort_order: (existing?.[0]?.sort_order ?? -1) + 1
       });
       if (insertError) throw insertError;
-      await logAction('ADD_COMPONENT', 'TEST_VERSION', version.id, { component_name: name.trim() });
+      await logAction('ADD_COMPONENT', 'TEST_VERSION', version.id, { component_name: name });
+      setCompFormVersion(null);
       await load();
       toast('Component added to Draft Version.');
     } catch (err) { setError(err.message || 'Unable to add Component.'); }
@@ -634,7 +654,19 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
         {versions.filter(v=>v.status==='DRAFT').map(v=><div className="draft-component-box" key={`components-${v.id}`}>
           <b>Draft Version {v.version_number} · Components ({versionComponents(v.id).length})</b>
           {versionComponents(v.id).map(c=><div className="component-line" key={c.id}><span>{c.name}</span><small>{c.component_type} · {c.duration_minutes ?? '—'} min · {c.scoring_method}</small></div>)}
-          <button type="button" className="btn secondary small" onClick={()=>saveVersionComponents(v)} disabled={saving}><Plus size={14}/> Add component</button>
+          {compFormVersion===v.id ? <div className="add-component-form" onKeyDown={e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); saveVersionComponents(v); } }}>
+            <div className="form-grid">
+              <label>Component name *<input value={compDraft.name} onChange={e=>setCompDraft(d=>({...d,name:e.target.value}))} placeholder="e.g. Case study" autoFocus/></label>
+              <label>Type<select value={compDraft.component_type} onChange={e=>setCompDraft(d=>({...d,component_type:e.target.value}))}>
+                {['ASSESSMENT','CASE_STUDY','INTERVIEW','OTHER'].map(t=><option key={t} value={t}>{t}</option>)}
+              </select></label>
+              <label>Duration (minutes)<input type="number" min="0" step="1" value={compDraft.duration} onChange={e=>setCompDraft(d=>({...d,duration:e.target.value}))} placeholder="Optional"/></label>
+            </div>
+            <div className="form-actions">
+              <button type="button" className="btn primary small" onClick={()=>saveVersionComponents(v)} disabled={saving}>{saving?'Saving...':'Save component'}</button>
+              <button type="button" className="btn secondary small" onClick={()=>setCompFormVersion(null)} disabled={saving}>Cancel</button>
+            </div>
+          </div> : <button type="button" className="btn secondary small" onClick={()=>openComponentForm(v)} disabled={saving}><Plus size={14}/> Add component</button>}
         </div>)}
       </>}
       {!loading && tab==='competencies' && <>
