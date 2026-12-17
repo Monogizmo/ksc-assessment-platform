@@ -1,0 +1,215 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Search, Edit3, Power, X, Save, RefreshCw, ShieldCheck } from 'lucide-react';
+import { createClient } from '../lib/supabase/client';
+
+const TABS = [
+  ['organization','Organization','organization_units'],
+  ['families','Job Families','job_families'],
+  ['positions','Positions','positions'],
+  ['levels','Job Levels','job_levels'],
+  ['competencies','Competencies','competencies'],
+];
+const EMPTY = {
+  organization:{code:'',name:'',unit_type:'DEPARTMENT',parent_id:'',status:'ACTIVE'},
+  families:{code:'',name:'',description:'',status:'ACTIVE'},
+  positions:{code:'',name:'',description:'',job_level_id:'',organization_unit_id:'',family_ids:[],status:'ACTIVE'},
+  levels:{code:'',name:'',sort_order:'',status:'ACTIVE'},
+  competencies:{code:'',name:'',definition:'',category_id:'',behavioral_indicators:'',status:'ACTIVE'},
+};
+const titleCase = s => s.replaceAll('_',' ').toLowerCase().replace(/\b\w/g, c=>c.toUpperCase());
+
+export default function MasterDataSettings({ toast = () => {} }) {
+  const supabase = useMemo(()=>createClient(),[]);
+  const [tab,setTab] = useState('organization');
+  const [data,setData] = useState({organization:[],families:[],positions:[],levels:[],competencies:[],categories:[],positionFamilies:[]});
+  const [loading,setLoading] = useState(true);
+  const [saving,setSaving] = useState(false);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [search,setSearch] = useState('');
+  const [modal,setModal] = useState(false);
+  const [editing,setEditing] = useState(null);
+  const [form,setForm] = useState(EMPTY.organization);
+  const [authorized,setAuthorized] = useState(false);
+
+  const load = async () => {
+    setLoading(true); setError('');
+    try {
+      const {data:userData,error:userError}=await supabase.auth.getUser();
+      if(userError) throw userError;
+      if(!userData?.user) throw new Error('Please sign in again.');
+      const {data:roleRows,error:roleError}=await supabase.from('user_roles').select('role_id').eq('user_id',userData.user.id);
+      if(roleError) throw roleError;
+      const roleIds=(roleRows||[]).map(x=>x.role_id);
+      const {data:roles,error:rolesError}= roleIds.length
+        ? await supabase.from('app_roles').select('code').in('id',roleIds)
+        : {data:[],error:null};
+      if(rolesError) throw rolesError;
+      const isAdmin=(roles||[]).some(x=>x.code==='HR_ADMIN');
+      setAuthorized(isAdmin);
+      if(!isAdmin) { setLoading(false); return; }
+
+      const [org,fam,pos,lev,comp,cats,pf]=await Promise.all([
+        supabase.from('organization_units').select('*').order('unit_type').order('name'),
+        supabase.from('job_families').select('*').order('name'),
+        supabase.from('positions').select('*').order('name'),
+        supabase.from('job_levels').select('*').order('sort_order'),
+        supabase.from('competencies').select('*').order('name'),
+        supabase.from('competency_categories').select('*').order('name'),
+        supabase.from('position_job_families').select('*'),
+      ]);
+      for(const r of [org,fam,pos,lev,comp,cats,pf]) if(r.error) throw r.error;
+      setData({organization:org.data||[],families:fam.data||[],positions:pos.data||[],levels:lev.data||[],competencies:comp.data||[],categories:cats.data||[],positionFamilies:pf.data||[]});
+    } catch(e) { setError(e.message||'Unable to load Master Data.'); }
+    finally { setLoading(false); }
+  };
+  useEffect(()=>{load();},[]);
+
+  const currentRows = data[tab] || [];
+  const filtered = currentRows.filter(row => `${row.code||''} ${row.name||''} ${row.unit_type||''} ${row.definition||''}`.toLowerCase().includes(search.toLowerCase()));
+  const openNew = () => { setEditing(null); setForm({...EMPTY[tab]}); setError(''); setModal(true); };
+  const openEdit = row => {
+    setEditing(row);
+    const base={...EMPTY[tab],...row};
+    if(tab==='positions') base.family_ids=data.positionFamilies.filter(x=>x.position_id===row.id).map(x=>x.job_family_id);
+    if(tab==='competencies') base.behavioral_indicators=(row.behavioral_indicators||[]).join('\n');
+    setForm(base); setError(''); setModal(true);
+  };
+  const update = (key,value)=>setForm(old=>({...old,[key]:value}));
+
+  const audit = async (action,entityType,entityId,details) => {
+    const {data:userData}=await supabase.auth.getUser();
+    const {error:auditError}=await supabase.from('audit_logs').insert({actor_id:userData?.user?.id,action,entity_type:entityType,entity_id:String(entityId),details});
+    if(auditError) throw new Error(`Saved, but Audit Log failed: ${auditError.message}`);
+  };
+  const save = async e => {
+    e.preventDefault(); setSaving(true); setError('');
+    try {
+      if(!form.name?.trim()) throw new Error('Name is required.');
+      if(tab!=='organization' && !form.code?.trim()) throw new Error('Code is required.');
+      if(tab==='organization' && form.unit_type==='DEPARTMENT' && !form.parent_id) throw new Error('Select the parent Division for this Department.');
+      
+      if(tab==='levels' && (!Number.isInteger(Number(form.sort_order)) || Number(form.sort_order)<1)) throw new Error('Sort order must be a positive whole number.');
+      let payload={...form};
+      delete payload.id; delete payload.created_at; delete payload.updated_at; delete payload.family_ids;
+      if(tab==='competencies') {
+        payload.behavioral_indicators=String(form.behavioral_indicators||'').split('\n').map(x=>x.trim()).filter(Boolean);
+      }
+      if(tab==='positions') {
+        payload.job_level_id=payload.job_level_id||null;
+        payload.organization_unit_id=payload.organization_unit_id||null;
+      }
+      if(tab==='organization') payload.parent_id=payload.unit_type==='DIVISION'?null:(payload.parent_id||null);
+      let saved;
+      if(editing) {
+        const {data:row,error:saveError}=await supabase.from(TABS.find(x=>x[0]===tab)[2]).update(payload).eq('id',editing.id).select('*').single();
+        if(saveError) throw saveError;
+        saved=row;
+      } else {
+        const {data:row,error:saveError}=await supabase.from(TABS.find(x=>x[0]===tab)[2]).insert(payload).select('*').single();
+        if(saveError) throw saveError;
+        saved=row;
+      }
+      if(tab==='positions') {
+        const ids=form.family_ids||[];
+        const existingIds=data.positionFamilies.filter(x=>x.position_id===saved.id).map(x=>x.job_family_id);
+        const addIds=ids.filter(id=>!existingIds.includes(id));
+        const removeIds=existingIds.filter(id=>!ids.includes(id));
+        if(addIds.length) {
+          const {error:linkError}=await supabase.from('position_job_families').insert(addIds.map(job_family_id=>({position_id:saved.id,job_family_id})));
+          if(linkError) throw linkError;
+        }
+        if(removeIds.length) {
+          const {error:deleteError}=await supabase.from('position_job_families').delete().eq('position_id',saved.id).in('job_family_id',removeIds);
+          if(deleteError) throw deleteError;
+        }
+      }
+      await audit(editing?'UPDATE_MASTER':'CREATE_MASTER',TABS.find(x=>x[0]===tab)[1].toUpperCase().replaceAll(' ','_'),saved.id,{name:saved.name,code:saved.code||null,status:saved.status});
+      setModal(false); setNotice(`${titleCase(tab)} saved successfully.`); toast(`${titleCase(tab)} saved.`);
+      await load();
+    } catch(err) { setError(err.message||'Unable to save Master Data.'); }
+    finally { setSaving(false); }
+  };
+  const toggleStatus = async row => {
+    const next=row.status==='ACTIVE'?'INACTIVE':'ACTIVE';
+    if(!window.confirm(`${next==='INACTIVE'?'Inactivate':'Reactivate'} "${row.name}"? Existing references will be preserved.`)) return;
+    setSaving(true); setError('');
+    try {
+      const table=TABS.find(x=>x[0]===tab)[2];
+      const {error:updateError}=await supabase.from(table).update({status:next}).eq('id',row.id);
+      if(updateError) throw updateError;
+      await audit('CHANGE_MASTER_STATUS',TABS.find(x=>x[0]===tab)[1].toUpperCase().replaceAll(' ','_'),row.id,{from:row.status,to:next,name:row.name});
+      setNotice(`${row.name} is now ${next}.`); await load();
+    } catch(err) { setError(err.message||'Unable to change status.'); }
+    finally { setSaving(false); }
+  };
+
+  if(loading) return <div className="card"><p>Loading Master Data...</p></div>;
+  if(!authorized) return <div className="card"><div className="modal-note"><ShieldCheck size={18}/> This page is restricted to HR Admin. Master Data changes are also protected by Supabase Row Level Security.</div></div>;
+
+  return <section className="master-settings">
+    <div className="section-title"><div><div className="eyebrow">PLATFORM CONFIGURATION</div><h1>Master Data Settings</h1><p>Maintain organization, job structure, job levels and competency reference data.</p></div><button className="btn secondary" onClick={load} disabled={saving}><RefreshCw size={15}/> Refresh</button></div>
+    <div className="master-note"><ShieldCheck size={17}/><span><b>HR Admin only.</b> Edit records without changing their IDs. Inactivate records instead of deleting them to preserve historical mappings and assessment applicability.</span></div>
+    <div className="master-tabs">{TABS.map(([id,label])=><button key={id} className={tab===id?'selected':''} onClick={()=>{setTab(id);setSearch('');setError('');}}>{label}<small>{data[id].length}</small></button>)}</div>
+    <div className="card master-card">
+      <div className="master-toolbar"><div><h2>{TABS.find(x=>x[0]===tab)[1]}</h2><p>{currentRows.length} records · Active and Inactive</p></div><div className="master-actions"><div className="searchbox"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search master data..."/></div><button className="btn primary" onClick={openNew}><Plus size={15}/> Add new</button></div></div>
+      {notice&&<div className="master-success">{notice}</div>}
+      {error&&!modal&&<div className="form-error">{error}</div>}
+      {tab==='organization'&&<div className="master-help">Division and Department are maintained in one Organization Master. Departments should be assigned to a parent Division.</div>}
+      {tab==='positions'&&<div className="master-help">A Position can belong to more than one Job Family. Maintain these links in the Position editor.</div>}
+      <div className="table-scroll"><table className="data-table master-table"><thead><tr>
+        <th>Code</th><th>Name</th>{tab==='organization'?<><th>Type</th><th>Parent Division</th></>:null}{tab==='positions'?<><th>Job Level</th><th>Organization</th><th>Job Families</th></>:null}{tab==='levels'?<th>Order</th>:null}{tab==='competencies'?<><th>Category</th><th>Definition</th></>:null}<th>Status</th><th>Actions</th>
+      </tr></thead><tbody>{filtered.map(row=><tr key={row.id}>
+        <td>{row.code||'—'}</td><td><b>{row.name}</b></td>
+        {tab==='organization'&&<><td>{titleCase(row.unit_type)}</td><td>{data.organization.find(x=>x.id===row.parent_id)?.name||'—'}</td></>}
+        {tab==='positions'&&<><td>{data.levels.find(x=>x.id===row.job_level_id)?.name||'—'}</td><td>{data.organization.find(x=>x.id===row.organization_unit_id)?.name||'—'}</td><td>{data.positionFamilies.filter(x=>x.position_id===row.id).map(x=>data.families.find(f=>f.id===x.job_family_id)?.name).filter(Boolean).join(', ')||'—'}</td></>}
+        {tab==='levels'&&<td>{row.sort_order}</td>}
+        {tab==='competencies'&&<><td>{data.categories.find(x=>x.id===row.category_id)?.name||'—'}</td><td className="master-definition">{row.definition}</td></>}
+        <td><span className={`badge ${row.status==='ACTIVE'?'success':'neutral'}`}>{row.status}</span></td>
+        <td><div className="master-row-actions"><button className="icon-btn" title="Edit" onClick={()=>openEdit(row)}><Edit3 size={15}/></button><button className="icon-btn" title={row.status==='ACTIVE'?'Inactivate':'Reactivate'} onClick={()=>toggleStatus(row)} disabled={saving}><Power size={15}/></button></div></td>
+      </tr>)}</tbody></table>{filtered.length===0&&<div className="empty">No matching records.</div>}</div>
+    </div>
+    {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!saving)setModal(false);}}><form className="modal master-edit-modal" onSubmit={save}>
+      <div className="modal-head"><div><div className="eyebrow">MASTER DATA · {editing?'EDIT':'CREATE'}</div><h2>{editing?'Edit':'Add'} {TABS.find(x=>x[0]===tab)[1].replace(/s$/,'')}</h2></div><button type="button" className="icon-btn" onClick={()=>setModal(false)}><X size={18}/></button></div>
+      <div className="modal-body"><div className="form-grid">
+        {tab!=='organization'&&<label>Code *<input value={form.code||''} onChange={e=>update('code',e.target.value)} maxLength={100} required/></label>}
+        <label className={tab==='competencies'?'full':''}>Name *<input value={form.name||''} onChange={e=>update('name',e.target.value)} maxLength={200} required/></label>
+        {tab==='organization'&&<>
+          <label>Type *<select value={form.unit_type} onChange={e=>update('unit_type',e.target.value)}><option value="DIVISION">Division</option><option value="DEPARTMENT">Department</option><option value="BUSINESS_GROUP">Business Group</option><option value="OTHER">Other</option></select></label>
+          {form.unit_type==='DEPARTMENT'&&<label>Parent Division *<select value={form.parent_id||''} onChange={e=>update('parent_id',e.target.value)} required><option value="">Select Division</option>{data.organization.filter(x=>x.unit_type==='DIVISION'&&x.status==='ACTIVE'&&x.id!==editing?.id).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+        </>}
+        {tab==='families'&&<label className="full">Description<textarea rows="3" value={form.description||''} onChange={e=>update('description',e.target.value)}/></label>}
+        {tab==='positions'&&<>
+          <label>Job Level<select value={form.job_level_id||''} onChange={e=>update('job_level_id',e.target.value)}><option value="">Not specified</option>{data.levels.filter(x=>x.status==='ACTIVE').map(x=><option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select></label>
+          <label>Organization<select value={form.organization_unit_id||''} onChange={e=>update('organization_unit_id',e.target.value)}><option value="">Not specified</option>{data.organization.filter(x=>x.status==='ACTIVE').map(x=><option key={x.id} value={x.id}>{x.name} · {titleCase(x.unit_type)}</option>)}</select></label>
+          <label className="full">Job Families (multiple)<div className="master-check-grid">{data.families.filter(x=>x.status==='ACTIVE').map(x=><label key={x.id}><input type="checkbox" checked={(form.family_ids||[]).includes(x.id)} onChange={e=>update('family_ids',e.target.checked?[...(form.family_ids||[]),x.id]:(form.family_ids||[]).filter(id=>id!==x.id))}/>{x.name}</label>)}</div></label>
+          <label className="full">Description<textarea rows="2" value={form.description||''} onChange={e=>update('description',e.target.value)}/></label>
+        </>}
+        {tab==='levels'&&<label>Sort Order *<input type="number" min="1" step="1" value={form.sort_order??''} onChange={e=>update('sort_order',e.target.value)} required/></label>}
+        {tab==='competencies'&&<>
+          <label>Category<select value={form.category_id||''} onChange={e=>update('category_id',e.target.value)}><option value="">Select category</option>{data.categories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          <label className="full">Definition *<textarea rows="3" value={form.definition||''} onChange={e=>update('definition',e.target.value)} required/></label>
+          <label className="full">Behavioral Indicators <small>One indicator per line</small><textarea rows="4" value={form.behavioral_indicators||''} onChange={e=>update('behavioral_indicators',e.target.value)} placeholder="Demonstrates...&#10;Consistently..." /></label>
+        </>}
+        <label>Status<select value={form.status||'ACTIVE'} onChange={e=>update('status',e.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
+      </div>{error&&<div className="form-error">{error}</div>}<div className="modal-note">Existing references are preserved. Use Inactive when a record is no longer in use; do not delete records that may be referenced by Tests or mappings.</div></div>
+      <div className="modal-actions"><button type="button" className="btn secondary" onClick={()=>setModal(false)} disabled={saving}>Cancel</button><button type="submit" className="btn primary" disabled={saving}><Save size={15}/>{saving?'Saving...':'Save changes'}</button></div>
+    </form></div>}
+    <style jsx global>{`
+      .master-settings .master-note{display:flex;gap:10px;align-items:flex-start;padding:13px 15px;border:1px solid #eadfb9;background:#fffaf0;border-radius:11px;color:#69551d;font-size:12px;line-height:1.55;margin-bottom:17px}
+      .master-note svg{flex:none;margin-top:1px}.master-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:15px;border-bottom:1px solid #e9e6df}
+      .master-tabs button{border:0;background:transparent;padding:11px 14px;color:#777064;border-bottom:2px solid transparent;font-weight:600;font-size:12px}
+      .master-tabs button.selected{color:#654e0c;border-bottom-color:#e9b91f}.master-tabs small{margin-left:7px;color:#9a9389}
+      .master-toolbar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:16px;flex-wrap:wrap}.master-toolbar h2{font-size:15px;margin:0 0 4px}.master-toolbar p,.master-help{font-size:11px;color:#8b847a;margin:0}
+      .master-actions{display:flex;gap:9px;align-items:center}.master-actions .searchbox{width:220px}
+      .master-help{padding:10px 12px;background:#faf8f2;border-radius:8px;margin-bottom:12px}
+      .master-table td{vertical-align:middle}.master-definition{max-width:260px;white-space:normal;line-height:1.4}.master-row-actions{display:flex;gap:3px}
+      .master-edit-modal{width:min(760px,calc(100vw - 28px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden}
+      .master-edit-modal .modal-body{overflow-y:auto;min-height:0}.master-edit-modal .form-grid{gap:14px}
+      .master-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:12px;border:1px solid #e9e6df;border-radius:9px;max-height:180px;overflow:auto}
+      .master-check-grid label{display:flex;gap:8px;align-items:center;font-size:12px}.master-success{padding:9px 12px;margin-bottom:12px;border-radius:8px;background:#e8f5ef;color:#16815f;font-size:12px}
+      @media(max-width:760px){.master-toolbar{align-items:stretch}.master-actions{width:100%;flex-wrap:wrap}.master-actions .searchbox{flex:1;width:auto}.master-check-grid{grid-template-columns:1fr}}
+    `}</style>
+  </section>;
+}
