@@ -4,7 +4,11 @@ import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen, Bri
 import { tests as initialTests, candidates as initialCandidates, reviews, jobs } from '../../lib/mock-data';
 import { createClient } from '../../lib/supabase/client';
 import MasterDataSettings from '../../components/MasterDataSettings';
+import UserAccess from '../../components/UserAccess';
 import '../sidebar-fix.css';
+import '../ui-extras.css';
+
+const DEMO_PAGES = ['overview', 'candidates', 'assignments', 'results', 'mapping', 'reports'];
 
 const navGroups = [
   { label:'WORKSPACE', items:[['Overview','overview',LayoutDashboard],['Candidates','candidates',Users],['Test assignments','assignments',ClipboardCheck],['Results & evaluation','results',FileCheck2]] },
@@ -32,6 +36,14 @@ export default function Home() {
   const [selected,setSelected] = useState(null);
   const [notice,setNotice] = useState('');
   const [candidateTab,setCandidateTab] = useState('To do');
+  const [today,setToday] = useState('');
+  const [greeting,setGreeting] = useState('Welcome back');
+  useEffect(()=>{
+    const now = new Date();
+    setToday(now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).toUpperCase());
+    const h = now.getHours();
+    setGreeting(h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
+  },[]);
   const [testAnswer,setTestAnswer] = useState('');
   const [testStarted,setTestStarted] = useState(false);
   const [testSubmitted,setTestSubmitted] = useState(false);
@@ -206,8 +218,9 @@ export default function Home() {
   const topbar = <header className="topbar"><button className="icon-btn hamburger" onClick={()=>setMobileNav(true)}>☰</button><div className="breadcrumb">Workspace <ChevronRight size={14}/><b>{pageLabel(page)}</b></div><div className="top-actions"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search anything..."/></div><button className="icon-btn notification" onClick={()=>toast('You are all caught up.')}><Bell size={18}/><i/></button><div className="top-avatar">AP</div></div></header>;
 
   return <div className="app-shell">{sidebar}<div className="main-shell">{topbar}<main className="main-content">
+    {DEMO_PAGES.includes(page)&&<div className="demo-banner" role="note"><CircleHelp size={18}/><div><b>Demo data.</b> The numbers, names and actions on this page are sample content for design preview and are not connected to the database yet. Live data is available in <b>Test library</b> and <b>Settings</b>.</div></div>}
     {page==='overview'&&<>
-      <SectionTitle eyebrow="WEDNESDAY, 16 DECEMBER 2026" title="Good evening, Anupong" description="Here’s what’s happening across your recruitment assessments today." action={<button className="btn primary" onClick={()=>setModal('assignment')}><Plus size={16}/> Create assessment</button>}/>
+      <SectionTitle eyebrow={today || 'TODAY'} title={greeting} description="Here’s what’s happening across your recruitment assessments today." action={<button className="btn primary" onClick={()=>setModal('assignment')}><Plus size={16}/> Create assessment</button>}/>
       <div className="metric-grid"><Metric label="Total assessments" value="128" delta="12.8%" sub="vs. last month" icon={ClipboardCheck}/><Metric label="In progress" value="24" delta="8.2%" sub="candidates testing" icon={Clock3}/><Metric label="Pending review" value="12" delta="3 new" sub="awaiting evaluation" icon={FileCheck2}/><Metric label="Completed" value="92" delta="18.4%" sub="this month" icon={CheckCircle2}/></div>
       <div className="dashboard-grid"><section className="card activity-card"><div className="card-heading"><div><h2>Assessment activity</h2><p>Candidate progress across all active assessments</p></div><button className="text-btn" onClick={()=>changePage('reports')}>View report <ArrowRight size={14}/></button></div><div className="activity-chart"><div className="chart-y"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div><div className="chart-area"><div className="chart-gridlines"><i/><i/><i/><i/><i/></div><div className="bars">{[['Mon',24,15],['Tue',31,18],['Wed',27,13],['Thu',35,22],['Fri',29,16],['Sat',18,9],['Sun',22,12]].map(([d,a,b])=><div className="bar-col" key={d}><div className="bar-pair"><i style={{height:`${a*2.2}px`}}/><i style={{height:`${b*2.2}px`}}/></div><span>{d}</span></div>)}</div></div><div className="chart-legend"><span><i className="legend-yellow"/>Assessments sent</span><span><i className="legend-gray"/>Completed</span></div></div></section>
       <section className="card distribution-card"><div className="card-heading"><div><h2>Assessment status</h2><p>Current candidate pipeline</p></div><button className="icon-btn"><MoreHorizontal size={18}/></button></div><div className="donut-wrap"><div className="donut"><div><b>128</b><small>Total</small></div></div></div><div className="status-list"><div><span><i className="dot yellow"/>Completed</span><b>72% <small>92</small></b></div><div><span><i className="dot blue"/>In progress</span><b>19% <small>24</small></b></div><div><span><i className="dot pale"/>Pending</span><b>9% <small>12</small></b></div></div></section></div>
@@ -220,7 +233,7 @@ export default function Home() {
     {page==='library'&&<><SectionTitle eyebrow="CENTRAL REPOSITORY" title="Test library" description="A single source of truth for every assessment across the organization." action={<button className="btn primary" onClick={()=>setModal('create-test')}><Plus size={16}/> Add new test</button>}/><div className="library-summary"><div><b>{libraryTests.length}</b><span>Total tests</span></div><div><b>{libraryTests.filter(t=>t.status==='Active').length}</b><span>Active</span></div><div><b>{new Set(libraryTests.map(t=>t.department).filter(x=>x!=='Not specified')).size}</b><span>Departments</span></div><div><b>{new Set(libraryTests.map(t=>t.category)).size}</b><span>Categories</span></div></div><div className="card table-card"><div className="library-toolbar"><div className="filter-tabs">{libraryCategories.map(c=><button className={libraryCategory===c?'selected':''} onClick={()=>setLibraryCategory(c)} key={c}>{c}</button>)}</div><button className="btn secondary small" onClick={()=>toast('Advanced filters will be available in a later iteration.')}><Filter size={14}/> Filters</button></div>{libraryLoading ? <div className="empty">Loading Test Library...</div> : libraryError ? <div className="empty">Unable to load Test Library: {libraryError}</div> : libraryTests.length===0 ? <div className="empty"><b>No tests have been added yet.</b><p>The Test Library is connected to the database. Add a test after Test creation and version governance are implemented.</p></div> : <><div className="test-grid">{filteredTests.map(t=><div className="test-card" key={t.id}><div className="test-card-top"><span className={`test-symbol ${t.category==='Soft Skills'?'violet':t.category==='Technical Skills'?'blue':t.category==='General Aptitude'?'green':''}`}>{t.category==='Technical Skills'?<Zap size={18}/>:t.category==='Soft Skills'?<Users size={18}/>:t.category==='General Aptitude'?<Sparkles size={18}/>:<FileSpreadsheet size={18}/>}</span><Badge tone={statusClass(t.status)}>{t.status}</Badge></div><div className="test-cat">{t.category}</div><h3>{t.name}</h3><p>{t.competency} · {t.department}</p><div className="test-meta"><span><Clock3 size={13}/>{t.duration}</span><span><FileText size={13}/>{t.format}</span></div><div className="test-card-foot"><span>v{t.version} · {t.usage} uses</span><button className="text-btn" onClick={()=>{setSelected(t);setModal('test-detail')}}>View details <ArrowRight size={13}/></button></div></div>)}</div>{filteredTests.length===0&&<div className="empty">No tests match your search.</div>}</>}</div></>}
     {page==='mapping'&&<><SectionTitle eyebrow="JOB & COMPETENCY FRAMEWORK" title="Job mapping" description="Connect roles, competencies and recommended assessments." action={<button className="btn secondary" onClick={()=>toast('Mapping editor is planned for the next iteration.')}><Settings2 size={15}/> Manage framework</button>}/><div className="mapping-intro"><div className="mapping-illustration"><Building2 size={25}/></div><div><b>Build consistent assessment packages by role</b><p>Use role-based templates to help Recruiters and Line Managers select the right assessments for each vacancy.</p></div></div><div className="job-grid">{jobs.map((j,i)=><div className="card job-card" key={j.role}><div className="job-top"><div><span className="test-cat">{j.department.toUpperCase()}</span><h3>{j.role}</h3><p>{j.level}</p></div><button className="icon-btn" onClick={()=>toast('Role template editor is coming soon.')}><MoreHorizontal size={18}/></button></div><div className="competency-label">KEY COMPETENCIES</div><div className="chips">{j.competency.map(c=><span key={c}>{c}</span>)}</div><div className="competency-label">RECOMMENDED ASSESSMENTS <b>{j.required.length}</b></div><div className="mapped-tests">{j.required.map(t=><div key={t}><CheckCircle2 size={15}/>{t}</div>)}</div><div className="job-foot"><span>{j.usage} assignments using this template</span><button className="text-btn" onClick={()=>{setAssignmentRole(j.role);setSelectedTests(tests.filter(t=>j.required.includes(t.name)).map(t=>t.id));setModal('assignment')}}>Use template <ArrowRight size={13}/></button></div></div>)}</div></>}
     {page==='reports'&&<><SectionTitle eyebrow="ASSESSMENT INTELLIGENCE" title="Reports & insights" description="Understand assessment volume, completion and candidate performance." action={<button className="btn secondary" onClick={()=>toast('Report export will be connected in Phase 3.')}><Download size={15}/> Export report</button>}/><div className="metric-grid"><Metric label="Assessments sent" value="128" delta="12.8%" sub="vs. last month" icon={Mail}/><Metric label="Completion rate" value="91.4%" delta="2.6%" sub="vs. last month" icon={CheckCircle2}/><Metric label="Average completion" value="2.4 days" delta="0.3 days" sub="faster than last month" icon={Clock3}/><Metric label="Average score" value="82%" delta="4.2%" sub="vs. last quarter" icon={Gauge}/></div><div className="dashboard-grid"><div className="card"><div className="card-heading"><div><h2>Assessments by department</h2><p>Distribution of assessments sent</p></div></div><div className="horizontal-bars">{[['Finance',38],['IT',31],['Customer Service',26],['Sales',19],['HR',14]].map(([n,v])=><div key={n}><div><span>{n}</span><b>{v}</b></div><Progress value={v/40*100}/></div>)}</div></div><div className="card"><div className="card-heading"><div><h2>Score distribution</h2><p>Completed assessments</p></div></div><div className="score-distribution">{[['90–100',22],['80–89',34],['70–79',27],['Below 70',17]].map(([n,v])=><div key={n}><div className="score-number">{v}%</div><Progress value={v}/><small>{n}</small></div>)}</div></div></div><div className="card table-card"><div className="card-heading"><div><h2>Recruiter activity</h2><p>Assessment delivery and completion by owner</p></div></div><table className="data-table"><thead><tr><th>Recruiter</th><th>Assigned</th><th>Completed</th><th>Completion rate</th><th>Pending review</th></tr></thead><tbody>{[['Pimchanok',42,38,'90%',2],['Anupong',36,32,'89%',1],['Sirin',28,25,'89%',0],['Worawan',22,20,'91%',0]].map(r=><tr key={r[0]}>{r.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody></table></div></>}
-    {page==='users'&&<><SectionTitle eyebrow="ACCESS CONTROL" title="User access" description="Manage platform roles and workspace permissions." action={<button className="btn primary" onClick={()=>toast('User invitations will be enabled when Supabase Auth is connected.')}><Plus size={16}/> Invite user</button>}/><div className="access-grid">{[['HR Admin','Full platform access','3 users',ShieldCheck],['Recruiter','Candidate & assignment management','12 users',UserRound],['Line Manager','Test library & candidate evaluation','38 users',BriefcaseBusiness],['Candidate','Assigned assessments only','Invitation-based',GraduationCap]].map(([n,d,c,I])=><div className="card access-card" key={n}><div className="access-icon"><I size={20}/></div><h3>{n}</h3><p>{d}</p><div><span>{c}</span><Badge tone="success">Role active</Badge></div></div>)}</div><div className="card note-card"><ShieldCheck size={19}/><div><b>Security by design</b><p>Production access will be enforced through Supabase Authentication and Row Level Security. Candidate accounts will be invitation-only and scoped to their own assignments.</p></div></div></>}
+    {page==='users'&&<UserAccess toast={toast}/>}
     {page==='settings'&&<MasterDataSettings toast={toast}/>}
     {page==='candidate-home'&&<CandidateHome tab={candidateTab} setTab={setCandidateTab} start={()=>{setTestStarted(false);setTestSubmitted(false);setTestAnswer('');setModal('take-test')}} toast={toast}/>}
     {page==='candidate-history'&&<><SectionTitle eyebrow="CANDIDATE PORTAL" title="Assessment history" description="A record of assessments you have submitted."/><div className="card table-card"><div className="review-list">{[{name:'Excel Advanced Assessment',date:'12 Dec 2026',score:'86%',status:'Completed'},{name:'Analytical Thinking',date:'12 Dec 2026',score:'90%',status:'Completed'},{name:'Business Case Study',date:'15 Dec 2026',score:'Pending',status:'Pending review'}].map(x=><div className="review-row" key={x.name}><div className="file-icon"><FileCheck2 size={18}/></div><div className="review-main"><b>{x.name}</b><small>Submitted {x.date}</small></div><b>{x.score}</b><Badge>{x.status}</Badge></div>)}</div></div></>}
@@ -256,6 +269,8 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
   const [masters, setMasters] = useState({ organizations: [], families: [], positions: [], levels: [] });
   const [activeVersionId, setActiveVersionId] = useState(null);
   const [newVersion, setNewVersion] = useState({ version_number: '', change_summary: '', effective_date: '' });
+  const [compFormVersion, setCompFormVersion] = useState(null);
+  const [compDraft, setCompDraft] = useState({ name: '', component_type: 'ASSESSMENT', duration: '' });
   const [versionFile, setVersionFile] = useState(null);
   const [selectedCompetencies, setSelectedCompetencies] = useState([]);
   const [competencyNotes, setCompetencyNotes] = useState({});
@@ -453,13 +468,9 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
     try {
       const comps = versionComponents(version.id);
       if (!comps.length) throw new Error('Add at least one Test Component before activation.');
-      const { error: oldError } = await supabase.from('test_versions').update({ status: 'INACTIVE' }).eq('test_id', test.id).eq('status', 'ACTIVE');
-      if (oldError) throw oldError;
-      const { error: versionError } = await supabase.from('test_versions').update({ status: 'ACTIVE' }).eq('id', version.id);
-      if (versionError) throw versionError;
-      const { error: testError } = await supabase.from('tests').update({ status: 'ACTIVE', current_version_id: version.id }).eq('id', test.id);
-      if (testError) throw testError;
-      await logAction('ACTIVATE_VERSION', 'TEST_VERSION', version.id, { test_id: test.id, version_number: version.version_number });
+      // One atomic database step (also writes the audit log): never leaves a Test without an Active Version.
+      const { error: activateError } = await supabase.rpc('activate_test_version', { p_version_id: version.id });
+      if (activateError) throw rpcError(activateError);
       await load();
       onChanged();
       toast(`Version ${version.version_number} is now Active.`);
@@ -475,13 +486,8 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
     setSaving(true);
     setError('');
     try {
-      const { error: updateError } = await supabase.from('tests').update({ status }).eq('id', test.id);
-      if (updateError) throw updateError;
-      if (status === 'INACTIVE') {
-        const { error: versionError } = await supabase.from('test_versions').update({ status: 'INACTIVE' }).eq('test_id', test.id).eq('status', 'ACTIVE');
-        if (versionError) throw versionError;
-      }
-      await logAction('UPDATE_STATUS', 'TEST', test.id, { status });
+      const { error: statusError } = await supabase.rpc('set_test_status', { p_test_id: test.id, p_status: status });
+      if (statusError) throw rpcError(statusError);
       await load();
       onChanged();
       toast(`Test status changed to ${status}.`);
@@ -518,63 +524,48 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
   const saveApplicability = async () => {
     setSaving(true); setError('');
     try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
       const allValues = Object.entries(appSelections).flatMap(([dimension, ids]) => ids.map(id => ({ dimension, id })));
-      const { data: header, error: headerError } = await supabase.from('test_applicability').insert({
-        test_id: test.id, applicability_type: 'PRIMARY', note: appNote.trim() || null
-      }).select('id').single();
-      if (headerError) throw headerError;
-      const valueRows = allValues.map(item => ({
-        applicability_id: header.id,
-        dimension: item.dimension,
-        organization_unit_id: item.dimension === 'ORGANIZATION' ? item.id : null,
-        job_family_id: item.dimension === 'JOB_FAMILY' ? item.id : null,
-        position_id: item.dimension === 'POSITION' ? item.id : null,
-        job_level_id: item.dimension === 'JOB_LEVEL' ? item.id : null
-      }));
-      if (valueRows.length) {
-        const { error: valuesError } = await supabase.from('applicability_values').insert(valueRows);
-        if (valuesError) {
-          await supabase.from('test_applicability').delete().eq('id', header.id);
-          throw valuesError;
-        }
-      }
-      // Replace prior applicability only after the new mapping has been saved successfully.
-      const oldIds = applicability.map(a => a.id);
-      if (oldIds.length) {
-        const { error: deleteError } = await supabase.from('test_applicability').delete().in('id', oldIds);
-        if (deleteError) throw deleteError;
-      }
-      await logAction('UPDATE_APPLICABILITY', 'TEST', test.id, { dimensions: appSelections });
+      // One atomic database step: replaces the PRIMARY applicability and writes the audit log.
+      const { error: appError } = await supabase.rpc('save_test_applicability', {
+        p_test_id: test.id,
+        p_note: appNote.trim() || null,
+        p_values: allValues
+      });
+      if (appError) throw rpcError(appError);
       await load();
       toast('Test Applicability saved.');
     } catch (err) { setError(err.message || 'Unable to save Applicability.'); }
     finally { setSaving(false); }
   };
 
+  const openComponentForm = version => {
+    if (!isDraftVersion(version)) { setError('Components are locked for non-Draft Versions. Create a new Version to make changes.'); return; }
+    setError('');
+    setCompDraft({ name: '', component_type: 'ASSESSMENT', duration: '' });
+    setCompFormVersion(version.id);
+  };
+
   const saveVersionComponents = async version => {
     if (!isDraftVersion(version)) { setError('Components are locked for non-Draft Versions. Create a new Version to make changes.'); return; }
-    const name = window.prompt('Component name');
-    if (!name?.trim()) return;
-    const componentType = window.prompt('Component type: ASSESSMENT, CASE_STUDY, INTERVIEW or OTHER', 'ASSESSMENT');
-    const allowedTypes = ['ASSESSMENT','CASE_STUDY','INTERVIEW','OTHER'];
-    if (!allowedTypes.includes((componentType || '').trim().toUpperCase())) { setError('Invalid component type.'); return; }
-    const durationText = window.prompt('Duration in minutes (optional)', '');
+    const name = compDraft.name.trim();
+    if (!name) { setError('Component name is required.'); return; }
+    const durationText = String(compDraft.duration).trim();
     const duration = durationText === '' ? null : Number(durationText);
     if (duration !== null && (!Number.isInteger(duration) || duration < 0)) { setError('Duration must be a non-negative whole number.'); return; }
-    const { data: existing } = await supabase.from('test_components').select('sort_order').eq('test_version_id', version.id).order('sort_order', { ascending: false }).limit(1);
     setSaving(true); setError('');
     try {
+      const { data: existing, error: orderError } = await supabase.from('test_components').select('sort_order').eq('test_version_id', version.id).order('sort_order', { ascending: false }).limit(1);
+      if (orderError) throw orderError;
       const { error: insertError } = await supabase.from('test_components').insert({
         test_version_id: version.id,
-        name: name.trim(),
-        component_type: componentType.trim().toUpperCase(),
+        name,
+        component_type: compDraft.component_type,
         duration_minutes: duration,
         sort_order: (existing?.[0]?.sort_order ?? -1) + 1
       });
       if (insertError) throw insertError;
-      await logAction('ADD_COMPONENT', 'TEST_VERSION', version.id, { component_name: name.trim() });
+      await logAction('ADD_COMPONENT', 'TEST_VERSION', version.id, { component_name: name });
+      setCompFormVersion(null);
       await load();
       toast('Component added to Draft Version.');
     } catch (err) { setError(err.message || 'Unable to add Component.'); }
@@ -664,7 +655,19 @@ function TestManagementModal({ test, onClose, onChanged, toast }) {
         {versions.filter(v=>v.status==='DRAFT').map(v=><div className="draft-component-box" key={`components-${v.id}`}>
           <b>Draft Version {v.version_number} · Components ({versionComponents(v.id).length})</b>
           {versionComponents(v.id).map(c=><div className="component-line" key={c.id}><span>{c.name}</span><small>{c.component_type} · {c.duration_minutes ?? '—'} min · {c.scoring_method}</small></div>)}
-          <button type="button" className="btn secondary small" onClick={()=>saveVersionComponents(v)} disabled={saving}><Plus size={14}/> Add component</button>
+          {compFormVersion===v.id ? <div className="add-component-form" onKeyDown={e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); saveVersionComponents(v); } }}>
+            <div className="form-grid">
+              <label>Component name *<input value={compDraft.name} onChange={e=>setCompDraft(d=>({...d,name:e.target.value}))} placeholder="e.g. Case study" autoFocus/></label>
+              <label>Type<select value={compDraft.component_type} onChange={e=>setCompDraft(d=>({...d,component_type:e.target.value}))}>
+                {['ASSESSMENT','CASE_STUDY','INTERVIEW','OTHER'].map(t=><option key={t} value={t}>{t}</option>)}
+              </select></label>
+              <label>Duration (minutes)<input type="number" min="0" step="1" value={compDraft.duration} onChange={e=>setCompDraft(d=>({...d,duration:e.target.value}))} placeholder="Optional"/></label>
+            </div>
+            <div className="form-actions">
+              <button type="button" className="btn primary small" onClick={()=>saveVersionComponents(v)} disabled={saving}>{saving?'Saving...':'Save component'}</button>
+              <button type="button" className="btn secondary small" onClick={()=>setCompFormVersion(null)} disabled={saving}>Cancel</button>
+            </div>
+          </div> : <button type="button" className="btn secondary small" onClick={()=>openComponentForm(v)} disabled={saving}><Plus size={14}/> Add component</button>}
         </div>)}
       </>}
       {!loading && tab==='competencies' && <>
@@ -717,6 +720,10 @@ function suggestNextVersion(rows) {
   }).at(-1);
   return `${max[0] || 1}.${(max[1] || 0)+1}`;
 }
+
+const rpcError = e => (e && (e.code === 'PGRST202' || /Could not find the function/i.test(e.message || '')))
+  ? new Error('Database update required: run supabase/migrations/20261217_assessment_integrity.sql in the Supabase SQL Editor first.')
+  : e;
 
 function TestCreateModal({ onClose, onCreated, toast = () => {} }) {
   const [form, setForm] = useState({
