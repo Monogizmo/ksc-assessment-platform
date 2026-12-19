@@ -63,3 +63,7 @@
 .gate-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
 .gate-actions .btn{text-decoration:none;display:inline-flex;align-items:center}
 @media (max-width:640px){.help-page,.mgr-page{padding:20px 14px 48px}.help-head h1,.mgr-page h1{font-size:24px}}
+
+/* Sign out button on pages without the dark session bar (e.g. /unauthorized) */
+.gate-actions button{background:#3b2f24;color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.gate-actions button:hover{background:#2b2218}
