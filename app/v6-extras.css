@@ -1,0 +1,69 @@
+/* v6: help center, line manager page, gate page, nav Demo chip, session bar links */
+.nav-demo{margin-left:auto;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:#fff4d6;color:#8a6100;border:1px solid #f0dca0}
+.bar-links{display:inline-flex;align-items:center;gap:14px}
+.bar-links a{color:inherit;font-weight:600;text-decoration:none}
+.bar-links a:hover{text-decoration:underline}
+
+/* Help center */
+.help-page{max-width:860px;margin:0 auto;padding:28px 20px 60px}
+.help-back{display:inline-block;margin-bottom:14px;color:#6b5b2e;text-decoration:none;font-weight:600}
+.help-head h1{font-size:30px;margin:4px 0 6px}
+.help-head p{color:#6f6a5c;margin:0 0 16px;line-height:1.6}
+.help-search{width:100%;padding:12px 14px;border:1px solid #e3dccb;border-radius:12px;font-size:15px;background:#fff}
+.help-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 6px}
+.help-tabs button{padding:9px 16px;border-radius:999px;border:1px solid #e3dccb;background:#fff;font-weight:600;cursor:pointer}
+.help-tabs button.active{background:#f6b21b;border-color:#f6b21b;color:#2b2208}
+.help-blurb{color:#6f6a5c;margin:8px 0 16px}
+.help-list{display:grid;gap:10px}
+.help-item{background:#fff;border:1px solid #ece5d3;border-radius:14px;padding:14px 16px}
+.help-item summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.help-item summary::-webkit-details-marker{display:none}
+.help-item summary small{flex-basis:100%;color:#7a7465;line-height:1.5}
+.help-title{font-weight:700;font-size:16px}
+.help-status{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+.help-status.live{background:#e1f5e8;color:#17653a}
+.help-status.partial{background:#fff1cf;color:#8a6100}
+.help-status.demo{background:#e8eefc;color:#2a4a9a}
+.help-status.planned{background:#efece4;color:#6b665a}
+.help-aud{font-size:11px;padding:3px 9px;border-radius:999px;background:#f3efe4;color:#6b5b2e}
+.help-item ol,.help-item ul{margin:12px 0 0;padding-left:22px;line-height:1.7}
+.help-tips{background:#faf6ea;border-radius:10px;padding:10px 12px 10px 30px!important;color:#5c5636}
+.help-item p{margin:10px 0 0;line-height:1.7}
+.help-h2{margin:30px 0 12px;font-size:20px}
+.help-empty{padding:18px;text-align:center;color:#8b8573}
+.help-foot{margin-top:28px;padding:14px 16px;border-radius:12px;background:#f5f1e5;color:#5c5636;line-height:1.6}
+
+/* Line manager page */
+.mgr-page{max-width:1000px;margin:0 auto;padding:28px 20px 60px}
+.mgr-page h1{font-size:30px;margin:4px 0 6px}
+.mgr-sub{color:#6f6a5c;margin:0 0 20px;line-height:1.6}
+.mgr-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:26px}
+.mgr-card{background:#fff;border:1px solid #ece5d3;border-radius:14px;padding:16px}
+.mgr-card.soon{background:#fbf7ea;border-style:dashed}
+.mgr-card p{margin:6px 0 0;color:#6f6a5c;line-height:1.6}
+.mgr-explorer-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.mgr-explorer-head h2{margin:0;font-size:20px}
+.mgr-filters{display:flex;gap:8px;flex-wrap:wrap}
+.mgr-filters input,.mgr-filters select{padding:10px 12px;border:1px solid #e3dccb;border-radius:10px;background:#fff;font-size:14px}
+.mgr-list{display:grid;gap:10px}
+.mgr-test{background:#fff;border:1px solid #ece5d3;border-radius:14px;padding:14px 16px;display:grid;gap:10px}
+.mgr-test h3{margin:2px 0 4px;font-size:16px}
+.mgr-test p{margin:0;color:#6f6a5c;line-height:1.5}
+.mgr-code{font-size:11px;font-weight:700;letter-spacing:.04em;color:#8a6100}
+.mgr-meta{display:flex;flex-wrap:wrap;gap:6px}
+.mgr-meta span{font-size:12px;padding:3px 9px;border-radius:999px;background:#f3efe4;color:#5c5636}
+.mgr-status.active{background:#e1f5e8!important;color:#17653a!important}
+.mgr-empty{padding:22px;text-align:center;color:#8b8573;background:#fff;border:1px dashed #e3dccb;border-radius:14px}
+.mgr-error{padding:14px 16px;border-radius:12px;background:#fde8e6;color:#9b2c20}
+
+/* Gate (unauthorized) page */
+.gate-page{min-height:70vh;display:grid;place-items:center;padding:24px}
+.gate-card{max-width:520px;background:#fff;border:1px solid #ece5d3;border-radius:18px;padding:28px;line-height:1.7}
+.gate-card h1{font-size:24px;margin:6px 0 10px}
+.gate-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+.gate-actions .btn{text-decoration:none;display:inline-flex;align-items:center}
+@media (max-width:640px){.help-page,.mgr-page{padding:20px 14px 48px}.help-head h1,.mgr-page h1{font-size:24px}}
+
+/* Sign out button on pages without the dark session bar (e.g. /unauthorized) */
+.gate-actions button{background:#3b2f24;color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.gate-actions button:hover{background:#2b2218}

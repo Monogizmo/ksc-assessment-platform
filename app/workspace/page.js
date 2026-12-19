@@ -5,8 +5,12 @@ import { tests as initialTests, candidates as initialCandidates, reviews, jobs }
 import { createClient } from '../../lib/supabase/client';
 import MasterDataSettings from '../../components/MasterDataSettings';
 import UserAccess from '../../components/UserAccess';
+import { useRouter } from 'next/navigation';
+import { useAuthInfo } from '../../components/RoleContext';
+import { rolesText, initialsOf } from '../../lib/roles';
 import '../sidebar-fix.css';
 import '../ui-extras.css';
+import '../v6-extras.css';
 
 const DEMO_PAGES = ['overview', 'candidates', 'assignments', 'results', 'mapping', 'reports'];
 
@@ -23,7 +27,11 @@ function SectionTitle({eyebrow,title,description,action}) { return <div classNam
 
 export default function Home() {
   const workspace = 'HR Workspace';
-  const [page,setPage] = useState('overview');
+  const router = useRouter();
+  const { roles: myRoles, name: myName, email: myEmail } = useAuthInfo();
+  const isAdmin = myRoles.includes('HR_ADMIN');
+  const myInitials = initialsOf(myName || myEmail);
+  const [page,setPage] = useState('library');
   const [tests,setTests] = useState(initialTests);
   const [libraryTests, setLibraryTests] = useState([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
@@ -180,9 +188,9 @@ export default function Home() {
         ? navGroups.map(g=>(
             <div className="nav-group" key={g.label}>
               <div className="nav-label">{g.label}</div>
-              {g.items.map(([label,id,Icon])=>(
+              {g.items.filter(([,id])=>id!=='users'||isAdmin).map(([label,id,Icon])=>(
                 <button key={id} className={`nav-item ${page===id?'active':''}`} onClick={()=>changePage(id)}>
-                  <Icon size={17}/><span>{label}</span>{id==='results'&&<em>3</em>}
+                  <Icon size={17}/><span>{label}</span>{DEMO_PAGES.includes(id)&&<i className="nav-demo">Demo</i>}
                 </button>
               ))}
             </div>
@@ -202,23 +210,23 @@ export default function Home() {
       }
     </div>
     <div className="sidebar-bottom">
-      <button className="help-link" onClick={()=>toast('Help center is planned for a future release.')}>
+      <button className="help-link" onClick={()=>router.push('/help')}>
         <span className="help-link-icon"><CircleHelp size={16}/></span>
         <span>Help &amp; guide</span>
         <ArrowRight size={13}/>
       </button>
       <div className="profile-mini">
-        <div className="avatar">AP</div>
-        <div><b>Authorized user</b><small>HR workspace access</small></div>
+        <div className="avatar">{myInitials}</div>
+        <div><b>{myName||'Authorized user'}</b><small>{rolesText(myRoles)||'HR workspace access'}</small></div>
         <MoreHorizontal size={18}/>
       </div>
     </div>
   </aside>;
 
-  const topbar = <header className="topbar"><button className="icon-btn hamburger" onClick={()=>setMobileNav(true)}>☰</button><div className="breadcrumb">Workspace <ChevronRight size={14}/><b>{pageLabel(page)}</b></div><div className="top-actions"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search anything..."/></div><button className="icon-btn notification" onClick={()=>toast('You are all caught up.')}><Bell size={18}/><i/></button><div className="top-avatar">AP</div></div></header>;
+  const topbar = <header className="topbar"><button className="icon-btn hamburger" onClick={()=>setMobileNav(true)}>☰</button><div className="breadcrumb">Workspace <ChevronRight size={14}/><b>{pageLabel(page)}</b></div><div className="top-actions"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search anything..."/></div><button className="icon-btn notification" onClick={()=>toast('You are all caught up.')}><Bell size={18}/><i/></button><div className="top-avatar" title={myName}>{myInitials}</div></div></header>;
 
   return <div className="app-shell">{sidebar}<div className="main-shell">{topbar}<main className="main-content">
-    {DEMO_PAGES.includes(page)&&<div className="demo-banner" role="note"><CircleHelp size={18}/><div><b>Demo data.</b> The numbers, names and actions on this page are sample content for design preview and are not connected to the database yet. Live data is available in <b>Test library</b> and <b>Settings</b>.</div></div>}
+    {DEMO_PAGES.includes(page)&&<div className="demo-banner" role="note"><CircleHelp size={18}/><div><b>Demo data.</b> The numbers, names and actions on this page are sample content for design preview and are not connected to the database yet. Live data is available in <b>Test library</b>, <b>User access</b> and <b>Settings</b>. See <b>Help &amp; guide</b> for what works today.</div></div>}
     {page==='overview'&&<>
       <SectionTitle eyebrow={today || 'TODAY'} title={greeting} description="Here’s what’s happening across your recruitment assessments today." action={<button className="btn primary" onClick={()=>setModal('assignment')}><Plus size={16}/> Create assessment</button>}/>
       <div className="metric-grid"><Metric label="Total assessments" value="128" delta="12.8%" sub="vs. last month" icon={ClipboardCheck}/><Metric label="In progress" value="24" delta="8.2%" sub="candidates testing" icon={Clock3}/><Metric label="Pending review" value="12" delta="3 new" sub="awaiting evaluation" icon={FileCheck2}/><Metric label="Completed" value="92" delta="18.4%" sub="this month" icon={CheckCircle2}/></div>
@@ -233,7 +241,7 @@ export default function Home() {
     {page==='library'&&<><SectionTitle eyebrow="CENTRAL REPOSITORY" title="Test library" description="A single source of truth for every assessment across the organization." action={<button className="btn primary" onClick={()=>setModal('create-test')}><Plus size={16}/> Add new test</button>}/><div className="library-summary"><div><b>{libraryTests.length}</b><span>Total tests</span></div><div><b>{libraryTests.filter(t=>t.status==='Active').length}</b><span>Active</span></div><div><b>{new Set(libraryTests.map(t=>t.department).filter(x=>x!=='Not specified')).size}</b><span>Departments</span></div><div><b>{new Set(libraryTests.map(t=>t.category)).size}</b><span>Categories</span></div></div><div className="card table-card"><div className="library-toolbar"><div className="filter-tabs">{libraryCategories.map(c=><button className={libraryCategory===c?'selected':''} onClick={()=>setLibraryCategory(c)} key={c}>{c}</button>)}</div><button className="btn secondary small" onClick={()=>toast('Advanced filters will be available in a later iteration.')}><Filter size={14}/> Filters</button></div>{libraryLoading ? <div className="empty">Loading Test Library...</div> : libraryError ? <div className="empty">Unable to load Test Library: {libraryError}</div> : libraryTests.length===0 ? <div className="empty"><b>No tests have been added yet.</b><p>The Test Library is connected to the database. Add a test after Test creation and version governance are implemented.</p></div> : <><div className="test-grid">{filteredTests.map(t=><div className="test-card" key={t.id}><div className="test-card-top"><span className={`test-symbol ${t.category==='Soft Skills'?'violet':t.category==='Technical Skills'?'blue':t.category==='General Aptitude'?'green':''}`}>{t.category==='Technical Skills'?<Zap size={18}/>:t.category==='Soft Skills'?<Users size={18}/>:t.category==='General Aptitude'?<Sparkles size={18}/>:<FileSpreadsheet size={18}/>}</span><Badge tone={statusClass(t.status)}>{t.status}</Badge></div><div className="test-cat">{t.category}</div><h3>{t.name}</h3><p>{t.competency} · {t.department}</p><div className="test-meta"><span><Clock3 size={13}/>{t.duration}</span><span><FileText size={13}/>{t.format}</span></div><div className="test-card-foot"><span>v{t.version} · {t.usage} uses</span><button className="text-btn" onClick={()=>{setSelected(t);setModal('test-detail')}}>View details <ArrowRight size={13}/></button></div></div>)}</div>{filteredTests.length===0&&<div className="empty">No tests match your search.</div>}</>}</div></>}
     {page==='mapping'&&<><SectionTitle eyebrow="JOB & COMPETENCY FRAMEWORK" title="Job mapping" description="Connect roles, competencies and recommended assessments." action={<button className="btn secondary" onClick={()=>toast('Mapping editor is planned for the next iteration.')}><Settings2 size={15}/> Manage framework</button>}/><div className="mapping-intro"><div className="mapping-illustration"><Building2 size={25}/></div><div><b>Build consistent assessment packages by role</b><p>Use role-based templates to help Recruiters and Line Managers select the right assessments for each vacancy.</p></div></div><div className="job-grid">{jobs.map((j,i)=><div className="card job-card" key={j.role}><div className="job-top"><div><span className="test-cat">{j.department.toUpperCase()}</span><h3>{j.role}</h3><p>{j.level}</p></div><button className="icon-btn" onClick={()=>toast('Role template editor is coming soon.')}><MoreHorizontal size={18}/></button></div><div className="competency-label">KEY COMPETENCIES</div><div className="chips">{j.competency.map(c=><span key={c}>{c}</span>)}</div><div className="competency-label">RECOMMENDED ASSESSMENTS <b>{j.required.length}</b></div><div className="mapped-tests">{j.required.map(t=><div key={t}><CheckCircle2 size={15}/>{t}</div>)}</div><div className="job-foot"><span>{j.usage} assignments using this template</span><button className="text-btn" onClick={()=>{setAssignmentRole(j.role);setSelectedTests(tests.filter(t=>j.required.includes(t.name)).map(t=>t.id));setModal('assignment')}}>Use template <ArrowRight size={13}/></button></div></div>)}</div></>}
     {page==='reports'&&<><SectionTitle eyebrow="ASSESSMENT INTELLIGENCE" title="Reports & insights" description="Understand assessment volume, completion and candidate performance." action={<button className="btn secondary" onClick={()=>toast('Report export will be connected in Phase 3.')}><Download size={15}/> Export report</button>}/><div className="metric-grid"><Metric label="Assessments sent" value="128" delta="12.8%" sub="vs. last month" icon={Mail}/><Metric label="Completion rate" value="91.4%" delta="2.6%" sub="vs. last month" icon={CheckCircle2}/><Metric label="Average completion" value="2.4 days" delta="0.3 days" sub="faster than last month" icon={Clock3}/><Metric label="Average score" value="82%" delta="4.2%" sub="vs. last quarter" icon={Gauge}/></div><div className="dashboard-grid"><div className="card"><div className="card-heading"><div><h2>Assessments by department</h2><p>Distribution of assessments sent</p></div></div><div className="horizontal-bars">{[['Finance',38],['IT',31],['Customer Service',26],['Sales',19],['HR',14]].map(([n,v])=><div key={n}><div><span>{n}</span><b>{v}</b></div><Progress value={v/40*100}/></div>)}</div></div><div className="card"><div className="card-heading"><div><h2>Score distribution</h2><p>Completed assessments</p></div></div><div className="score-distribution">{[['90–100',22],['80–89',34],['70–79',27],['Below 70',17]].map(([n,v])=><div key={n}><div className="score-number">{v}%</div><Progress value={v}/><small>{n}</small></div>)}</div></div></div><div className="card table-card"><div className="card-heading"><div><h2>Recruiter activity</h2><p>Assessment delivery and completion by owner</p></div></div><table className="data-table"><thead><tr><th>Recruiter</th><th>Assigned</th><th>Completed</th><th>Completion rate</th><th>Pending review</th></tr></thead><tbody>{[['Pimchanok',42,38,'90%',2],['Anupong',36,32,'89%',1],['Sirin',28,25,'89%',0],['Worawan',22,20,'91%',0]].map(r=><tr key={r[0]}>{r.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody></table></div></>}
-    {page==='users'&&<UserAccess toast={toast}/>}
+    {page==='users'&&(isAdmin?<UserAccess toast={toast}/>:<div className="card note-card"><ShieldCheck size={19}/><div><b>สงวนไว้สำหรับ Admin</b><p>การเพิ่มหรือลบสิทธิ์ผู้ใช้ทำได้โดย Admin เท่านั้น หากต้องการให้สิทธิ์ใคร แจ้ง Admin</p></div></div>)}
     {page==='settings'&&<MasterDataSettings toast={toast}/>}
     {page==='candidate-home'&&<CandidateHome tab={candidateTab} setTab={setCandidateTab} start={()=>{setTestStarted(false);setTestSubmitted(false);setTestAnswer('');setModal('take-test')}} toast={toast}/>}
     {page==='candidate-history'&&<><SectionTitle eyebrow="CANDIDATE PORTAL" title="Assessment history" description="A record of assessments you have submitted."/><div className="card table-card"><div className="review-list">{[{name:'Excel Advanced Assessment',date:'12 Dec 2026',score:'86%',status:'Completed'},{name:'Analytical Thinking',date:'12 Dec 2026',score:'90%',status:'Completed'},{name:'Business Case Study',date:'15 Dec 2026',score:'Pending',status:'Pending review'}].map(x=><div className="review-row" key={x.name}><div className="file-icon"><FileCheck2 size={18}/></div><div className="review-main"><b>{x.name}</b><small>Submitted {x.date}</small></div><b>{x.score}</b><Badge>{x.status}</Badge></div>)}</div></div></>}
