@@ -2,14 +2,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '../lib/supabase/client';
 import { Check, Copy, KeyRound, Pencil, RefreshCw, Search, ShieldCheck, UserPlus } from 'lucide-react';
+import { ROLE_LABEL, ROLE_NOTE } from '../lib/roles';
 
 const supabase = createClient();
-const ROLE_LABEL = { HR_ADMIN: 'HR Admin', RECRUITER: 'Recruiter', LINE_MANAGER: 'Line Manager' };
-const ROLE_NOTE = {
-  HR_ADMIN: 'Full platform access, user access and master data',
-  RECRUITER: 'Candidate and assignment management',
-  LINE_MANAGER: 'Test library and candidate evaluation'
-};
 const STATUS_TONE = { ACTIVE: 'success', PENDING: 'pending', INACTIVE: 'neutral' };
 
 const fmtDate = value => value ? new Date(value).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Never';
@@ -19,12 +14,12 @@ const friendlyDbError = error => {
   if (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '')) {
     return 'Database update required: run supabase/migrations/20261218_user_access.sql in the Supabase SQL Editor first.';
   }
-  if (error.code === '42501') return 'Only HR Admin can do this.';
+  if (error.code === '42501') return 'Only Admin can do this.';
   return error.message || 'Something went wrong.';
 };
 
 async function callFunction(body) {
-  const { data, error } = await supabase.functions.invoke('rapid-action', { body });
+  const { data, error } = await supabase.functions.invoke('admin-user-management', { body });
   if (error) {
     let message = '';
     try { message = (await error.context.json())?.error || ''; } catch { /* no body */ }
@@ -109,8 +104,8 @@ export default function UserAccess({ toast = () => {} }) {
     }, has ? `${ROLE_LABEL[code]} role removed.` : `${ROLE_LABEL[code]} role granted.`);
     if (has && code === 'HR_ADMIN') {
       setConfirmState({
-        title: 'Remove HR Admin role?',
-        body: `${user.display_name || user.email} will lose access to user management and master data. At least one active HR Admin must always remain.`,
+        title: 'Remove Admin role?',
+        body: `${user.display_name || user.email} will lose access to user management and the ability to manage HR roles. At least one active Admin must always remain.`,
         action: 'Remove role', onConfirm: apply
       });
     } else apply();
@@ -181,7 +176,7 @@ export default function UserAccess({ toast = () => {} }) {
       <button className="btn primary" onClick={() => { setError(''); setCreateOpen(true); }}><UserPlus size={16}/> Create user</button></div>
 
     <div className="ua-stats">
-      {[['Total users', stats.total], ['Active', stats.active], ['Pending', stats.pending], ['Inactive', stats.inactive], ['Active HR Admins', stats.admins]].map(([label, value]) =>
+      {[['Total users', stats.total], ['Active', stats.active], ['Pending', stats.pending], ['Inactive', stats.inactive], ['Active Admins', stats.admins]].map(([label, value]) =>
         <div className="card ua-stat" key={label}><span>{label}</span><b>{loading ? '–' : value}</b></div>)}
     </div>
 
@@ -208,7 +203,7 @@ export default function UserAccess({ toast = () => {} }) {
               const on = (u.roles || []).includes(r.code);
               const lockSelf = isMe && on && r.code === 'HR_ADMIN';
               return <button type="button" key={r.code} className={`ua-chip ${on ? 'on' : ''}`} disabled={!!busyKey || lockSelf}
-                title={lockSelf ? 'You cannot remove your own HR Admin role' : on ? 'Click to remove' : 'Click to grant'}
+                title={lockSelf ? 'You cannot remove your own Admin role' : on ? 'Click to remove' : 'Click to grant'}
                 aria-pressed={on} onClick={() => toggleRole(u, r.code)}>{on && <Check size={12}/>}{ROLE_LABEL[r.code] || r.name}</button>;
             })}</div></td>
             <td><span className={`badge ${STATUS_TONE[u.status] || 'neutral'}`}>{u.status}</span></td>
@@ -225,7 +220,7 @@ export default function UserAccess({ toast = () => {} }) {
       </tbody></table></div>
     </div>
 
-    <div className="card note-card"><ShieldCheck size={19}/><div><b>How access works</b><p>Accounts are created by HR Admin only; there is no public registration. A new user signs in with the temporary password and must choose their own before continuing. Every change here is written to the Audit log, and the platform always keeps at least one active HR Admin.</p></div></div>
+    <div className="card note-card"><ShieldCheck size={19}/><div><b>How access works</b><p>Accounts are created by Admin only; there is no public registration. A new user signs in with the temporary password and must choose their own before continuing. Every change here is written to the Audit log, and the platform always keeps at least one active Admin.</p></div></div>
 
     {createOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && busyKey !== 'create') setCreateOpen(false); }}>
       <form className="modal ua-modal" onSubmit={submitCreate}>
