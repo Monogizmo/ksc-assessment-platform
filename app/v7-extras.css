@@ -1,0 +1,19 @@
+/* v7: Line managers page (HR) and Line Manager positions view */
+.lm-pos-chip{display:inline-block;padding:3px 10px;border-radius:999px;background:#fff4d6;border:1px solid #f0dca0;color:#6b4f00;font-size:12px;font-weight:600}
+.lm-muted{color:#8a8473;font-size:13px}
+.lm-pos-list{max-height:320px;overflow:auto;border:1px solid #ece5d3;border-radius:12px;margin:12px 0 8px}
+.lm-pos-option{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #f1ecdf;cursor:pointer}
+.lm-pos-option:last-child{border-bottom:0}
+.lm-pos-option span{display:flex;flex-direction:column;gap:2px}
+.lm-pos-option small{color:#8a8473}
+/* Line Manager home */
+.mgr-pos-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+.mgr-pos-tabs button{padding:8px 14px;border-radius:999px;border:1px solid #e3dccb;background:#fff;font-weight:600;cursor:pointer}
+.mgr-pos-tabs button.active{background:#f6b21b;border-color:#f6b21b;color:#2b2208}
+.mgr-section{background:#fff;border:1px solid #ece5d3;border-radius:16px;padding:18px;margin:16px 0}
+.mgr-section h2{font-size:18px;margin:0 0 4px}
+.mgr-section>p{color:#6f6a5c;margin:0 0 12px;font-size:14px;line-height:1.55}
+.mgr-comps{display:flex;gap:8px;flex-wrap:wrap}
+.mgr-comps span{padding:5px 11px;border-radius:999px;background:#eef3ff;border:1px solid #d5e0fa;color:#2a4a8f;font-size:13px;font-weight:600}
+.mgr-reasons{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.mgr-reasons span{font-size:12px;padding:3px 9px;border-radius:999px;background:#e8f6ee;color:#1d6b43;border:1px solid #c9e8d6}

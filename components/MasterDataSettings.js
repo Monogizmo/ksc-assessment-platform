@@ -55,7 +55,7 @@ export default function MasterDataSettings({ toast = () => {} }) {
         ? await supabase.from('app_roles').select('code').in('id',roleIds)
         : {data:[],error:null};
       if(rolesError) throw rolesError;
-      const isAdmin=(roles||[]).some(x=>x.code==='HR_ADMIN');
+      const isAdmin=(roles||[]).some(x=>x.code==='HR_ADMIN'||x.code==='RECRUITER');
       setAuthorized(isAdmin);
       if(!isAdmin) { setLoading(false); return; }
 
@@ -172,11 +172,11 @@ export default function MasterDataSettings({ toast = () => {} }) {
   };
 
   if(loading) return <div className="card"><p>Loading Master Data...</p></div>;
-  if(!authorized) return <div className="card"><div className="modal-note"><ShieldCheck size={18}/> This page is restricted to HR Admin. Master Data changes are also protected by Supabase Row Level Security.</div></div>;
+  if(!authorized) return <div className="card"><div className="modal-note"><ShieldCheck size={18}/> This page is restricted to Admin and HR. Master Data changes are also protected by Supabase Row Level Security.</div></div>;
 
   return <section className="master-settings">
     <div className="section-title"><div><div className="eyebrow">PLATFORM CONFIGURATION</div><h1>Master Data Settings</h1><p>Maintain organization, job structure, job levels and competency reference data.</p></div><button className="btn secondary" onClick={load} disabled={saving}><RefreshCw size={15}/> Refresh</button></div>
-    <div className="master-note"><ShieldCheck size={17}/><span><b>HR Admin only.</b> Edit records without changing their IDs. Inactivate records instead of deleting them to preserve historical mappings and assessment applicability.</span></div>
+    <div className="master-note"><ShieldCheck size={17}/><span><b>Admin and HR.</b> Edit records without changing their IDs. Inactivate records instead of deleting them to preserve historical mappings and assessment applicability.</span></div>
     <div className="master-tabs">{TABS.map(([id,label])=><button key={id} className={tab===id?'selected':''} onClick={()=>{setTab(id);setSearch('');setError('');}}>{label}<small>{data[id].length}</small></button>)}</div>
     <div className="card master-card">
       <div className="master-toolbar"><div><h2>{TABS.find(x=>x[0]===tab)[1]}</h2><p>{currentRows.length} records · Active and Inactive</p></div><div className="master-actions"><div className="searchbox"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search master data..."/></div><button className="btn primary" onClick={openNew}><Plus size={15}/> Add new</button></div></div>
