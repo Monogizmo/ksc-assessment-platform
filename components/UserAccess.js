@@ -24,7 +24,7 @@ const friendlyDbError = error => {
 };
 
 async function callFunction(body) {
-  const { data, error } = await supabase.functions.invoke('admin-user-management', { body });
+  const { data, error } = await supabase.functions.invoke('rapid-action', { body });
   if (error) {
     let message = '';
     try { message = (await error.context.json())?.error || ''; } catch { /* no body */ }
