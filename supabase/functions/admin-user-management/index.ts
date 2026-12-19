@@ -1,5 +1,6 @@
 // Supabase Edge Function: admin-user-management
-// HR Admin only. Creates accounts with a temporary password and resets passwords.
+// Admin: manages any account. HR: may create / reset only Line Manager accounts.
+// Creates accounts with a temporary password and resets passwords.
 // The service-role key never leaves the server; the browser only sends the signed-in user's session.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -54,8 +55,10 @@ Deno.serve(async (req) => {
     if (userError || !userData?.user) return json({ error: 'Your session is not valid. Please sign in again.' }, 401);
     const caller = userData.user;
 
-    const { data: isAdmin, error: adminError } = await userClient.rpc('current_user_is_hr_admin');
-    if (adminError || isAdmin !== true) return json({ error: 'Only HR Admin can manage users.' }, 403);
+    const { data: isStaff, error: staffError } = await userClient.rpc('current_user_is_hr_staff');
+    if (staffError || isStaff !== true) return json({ error: 'Only Admin or HR can manage users.' }, 403);
+    const { data: isAdminRaw } = await userClient.rpc('current_user_is_hr_admin');
+    const isAdmin = isAdminRaw === true;
     const { data: callerProfile } = await userClient.from('profiles').select('status').eq('id', caller.id).maybeSingle();
     if (callerProfile?.status !== 'ACTIVE') return json({ error: 'Your account is not active.' }, 403);
 
@@ -71,6 +74,10 @@ Deno.serve(async (req) => {
       const displayName = String(body.display_name ?? '').trim().slice(0, 100) || null;
       const roles = Array.isArray(body.roles) ? [...new Set(body.roles.map(String))] : [];
       if (roles.some((r) => !ROLES.includes(r))) return json({ error: 'Unknown role.' }, 400);
+      // HR may only create Line Manager accounts (Admin and HR roles are Admin-only).
+      if (!isAdmin && (roles.length !== 1 || roles[0] !== 'LINE_MANAGER')) {
+        return json({ error: 'HR can create Line Manager accounts only. Ask Admin to create Admin or HR accounts.' }, 403);
+      }
 
       const password = temporaryPassword();
       const { data: created, error: createError } = await admin.auth.admin.createUser({
@@ -135,6 +142,10 @@ Deno.serve(async (req) => {
 
       const { data: target } = await admin.from('profiles').select('id, email').eq('id', userId).maybeSingle();
       if (!target) return json({ error: 'User not found.' }, 404);
+      if (!isAdmin) {
+        const { data: allowed } = await userClient.rpc('current_user_can_manage', { p_target: userId });
+        if (allowed !== true) return json({ error: 'HR can reset passwords of Line Manager accounts only. Ask Admin for this account.' }, 403);
+      }
 
       const password = temporaryPassword();
       const { error: resetError } = await admin.auth.admin.updateUserById(userId, { password });
