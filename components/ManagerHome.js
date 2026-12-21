@@ -5,6 +5,10 @@ import { createClient } from '../lib/supabase/client';
 import { useAuthInfo } from './RoleContext';
 import '../app/v6-extras.css';
 import '../app/v7-extras.css';
+import '../app/v8-extras.css';
+import '../app/v9-extras.css';
+import PositionTestsPanel from './PositionTestsPanel';
+import { DIM_INFO, fmtDateTime } from '../lib/disc';
 
 // Reads a table whose columns we only partly rely on; a failure leaves suggestions empty instead of breaking the page.
 const soft = async query => { const { data, error } = await query; return error ? [] : (data || []); };
@@ -16,6 +20,11 @@ export default function ManagerHome() {
   const [myPositions, setMyPositions] = useState([]);
   const [suggest, setSuggest] = useState({});
   const [activePos, setActivePos] = useState('');
+  const [shared, setShared] = useState([]);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [requested, setRequested] = useState({});
+  const [reqError, setReqError] = useState('');
+  const [webTests, setWebTests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
@@ -28,6 +37,9 @@ export default function ManagerHome() {
         const supabase = createClient();
         const { data: auth } = await supabase.auth.getUser();
         const me = auth?.user?.id;
+        // Results HR shared with me, and web tests I can preview (both optional: ignore errors)
+        const [sh, wt] = await Promise.all([supabase.rpc('lm_shared_results'), supabase.rpc('list_web_tests')]);
+        if (!cancelled) { setShared(sh.data || []); setWebTests(wt.data || []); }
 
         // 1) Active tests (Line Managers only see tests that can actually be used)
         const { data: testRows, error: e1 } = await supabase
@@ -126,7 +138,14 @@ export default function ManagerHome() {
   const current = myPositions.find(p => p.id === activePos);
   const cur = suggest[activePos] || { competencies: [], tests: [] };
 
-  const TestCard = ({ t, reason }) => (
+  const requestTest = async t => {
+    setReqError('');
+    const { data, error: e } = await createClient().rpc('add_position_test', { p_position_id: activePos, p_ref_type: 'LIBRARY', p_ref_id: t.id, p_note: 'ขอใช้เทสนี้จากรายการแนะนำ' });
+    if (e) { setReqError(e.message); return; }
+    setRequested(r => ({ ...r, [`${activePos}:${t.id}`]: data ? 'added' : 'exists' }));
+    setRefreshKey(k => k + 1);
+  };
+  const TestCard = ({ t, reason, onRequest, state }) => (
     <article className="mgr-test">
       <div><span className="mgr-code">{t.test_code}</span><h3>{t.name}</h3>{t.description && <p>{t.description}</p>}
         {reason && <div className="mgr-reasons">
@@ -140,6 +159,9 @@ export default function ManagerHome() {
         {t.minutes > 0 && <span>{t.minutes} นาที</span>}
         {t.questions > 0 && <span>{t.questions} ข้อ</span>}
         {t.scoring && <span>{t.scoring}</span>}
+        {onRequest && (state
+          ? <span style={{ color: '#0f7b6c', fontWeight: 600 }}>{state === 'added' ? '✓ ขอใช้แล้ว' : '✓ มีในรายการแล้ว'}</span>
+          : <button className="btn secondary small" onClick={onRequest}>ขอใช้เทสนี้สำหรับตำแหน่งนี้</button>)}
       </div>
     </article>
   );
@@ -166,11 +188,42 @@ export default function ManagerHome() {
           {current && <>
             <h3 style={{ margin: '4px 0 8px', fontSize: 15 }}>สมรรถนะที่แนะนำสำหรับ {current.name}</h3>
             {cur.competencies.length ? <div className="mgr-comps">{cur.competencies.map(c => <span key={c}>{c}</span>)}</div> : <div className="mgr-empty">ยังไม่มีสมรรถนะแนะนำสำหรับตำแหน่งนี้ HR สามารถกำหนดได้ในหน้า Settings</div>}
+            <h3 style={{ margin: '18px 0 4px', fontSize: 15 }}>เทสที่ใช้กับตำแหน่ง {current.name}</h3>
+            <p className="pt-muted" style={{ margin: '0 0 6px' }}>กดเพิ่มเทสที่คุณต้องการใช้กับตำแหน่งนี้ หรือเอาออกได้เสมอ HR เห็นรายการนี้ทันทีและใช้เป็นข้อมูลอ้างอิง ทุกการเปลี่ยนแปลงถูกบันทึกเป็นประวัติ ไม่ต้องรออนุมัติ</p>
+            <PositionTestsPanel positionId={current.id} refreshKey={refreshKey} />
             <h3 style={{ margin: '18px 0 8px', fontSize: 15 }}>เทสแนะนำ ({cur.tests.length})</h3>
+            {reqError && <div className="mgr-error" role="alert">{reqError}</div>}
             {cur.tests.length === 0 ? <div className="mgr-empty">ยังไม่มีเทสที่ผูกกับตำแหน่งหรือสมรรถนะนี้ ดูคลังเทสด้านล่างหรือแจ้ง HR</div>
-              : <div className="mgr-list">{cur.tests.map(t => <TestCard key={t.id} t={t} reason={t.reason} />)}</div>}
+              : <div className="mgr-list">{cur.tests.map(t => <TestCard key={t.id} t={t} reason={t.reason} onRequest={() => requestTest(t)} state={requested[`${activePos}:${t.id}`]} />)}</div>}
           </>}
         </>}
+      </section>}
+
+      {(isLM || shared.length > 0) && <section className="mgr-section">
+        <h2>ผลแบบประเมินที่ HR ส่งต่อให้ฉัน</h2>
+        <p>ผลของผู้สมัครที่ HR แชร์ให้คุณดู เห็นเฉพาะรายการที่ถูกส่งต่อให้คุณเท่านั้น</p>
+        {shared.length === 0 ? <div className="mgr-empty">ยังไม่มีผลที่ถูกส่งต่อให้คุณ</div> : (
+          <div className="mgr-list">{shared.map(r => (
+            <article key={r.assignment_id} className="mgr-test">
+              <div><span className="mgr-code">{r.test_name}</span><h3>{r.candidate_name}</h3>
+                <p>{[r.position_name && `ตำแหน่ง ${r.position_name}`, `ส่งแล้ว ${fmtDateTime(r.submitted_at)}`, r.shared_by_name && `ส่งต่อโดย ${r.shared_by_name}`].filter(Boolean).join(' • ')}</p>
+                {r.note && <p>“{r.note}”</p>}
+              </div>
+              <div className="mgr-meta">
+                {r.scores?.primary && <span style={{ fontWeight: 700, color: DIM_INFO[r.scores.primary].color }}>{r.scores.primary}{r.scores.secondary}</span>}
+                <Link href={`/results/${r.assignment_id}`}>เปิดดูผล</Link>
+              </div>
+            </article>))}</div>)}
+      </section>}
+
+      {webTests.length > 0 && <section className="mgr-section">
+        <h2>ดูตัวอย่างเทสบนเว็บ</h2>
+        <p>ดูหน้าตาเทสที่ผู้สมัครจะเห็น (โหมดตัวอย่าง ไม่บันทึกคำตอบ)</p>
+        <div className="mgr-list">{webTests.map(t => (
+          <article key={t.id} className="mgr-test">
+            <div><span className="mgr-code">{t.code}</span><h3>{t.name}</h3>{t.description && <p>{t.description}</p>}</div>
+            <div className="mgr-meta"><span>{t.item_count} ชุด</span><span>{t.time_limit_minutes} นาที</span><a href={`/preview/${t.id}`} target="_blank" rel="noreferrer">เปิดตัวอย่าง</a></div>
+          </article>))}</div>
       </section>}
 
       <section className="mgr-explorer">

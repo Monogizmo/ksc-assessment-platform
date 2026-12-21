@@ -1,0 +1,21 @@
+/* v9: position tests */
+.pt-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.pt-side{padding:14px}.pt-poslist{list-style:none;margin:12px 0 0;padding:0;max-height:62vh;overflow:auto;display:grid;gap:4px}
+.pt-poslist button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:transparent;border-radius:9px;padding:9px 10px;color:#5f584f}
+.pt-poslist button:hover{background:#faf8f3}.pt-poslist button.active{background:var(--yellow-soft);color:#5b4510}
+.pt-poslist button span{flex:1;min-width:0}.pt-poslist b{display:block;font-size:12px;font-weight:600}.pt-poslist small{display:block;font-size:10px;color:#9a9389}
+.pt-poslist em{font-style:normal;font-size:10px;background:#fff0c0;border-radius:99px;padding:2px 8px;color:#5b4510}
+.pt-main h2{font-size:18px;margin:0 0 4px}
+.pt-muted{color:#8a8473;font-size:12px}
+.pt-panel{display:grid;gap:12px;margin-top:10px}
+.pt-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pt-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px;border:1px solid #ece5d3;border-radius:12px;background:#fff}
+.pt-item b{font-size:13px}.pt-item small{display:block;color:#7a746a;font-size:11px;margin-top:3px}.pt-item em{display:block;font-style:normal;font-size:12px;color:#4d473d;margin-top:3px}
+.pt-tag{display:inline-block;margin-left:6px;font-size:10px;font-weight:600;border-radius:99px;padding:2px 8px;background:#eef3ff;color:#2a4a8f}
+.pt-confirm{display:flex;gap:6px;align-items:center;font-size:12px;white-space:nowrap}
+.pt-add{display:grid;grid-template-columns:minmax(180px,1.3fr) 1fr auto;gap:8px}
+.pt-add select,.pt-add input{height:40px;border:1px solid #e3ddcc;border-radius:9px;padding:0 10px;background:#fff;font-size:13px;min-width:0}
+.pt-history{margin:6px 0 0;padding:0 0 0 18px;display:grid;gap:8px;font-size:12px}
+.pt-history li small{color:#7a746a;margin-left:4px}.pt-history li em{display:block;font-style:normal;color:#4d473d}
+.pt-history li.add::marker{color:#0f7b6c}.pt-history li.rem::marker{color:#b4441a}
+@media (max-width:860px){.pt-layout{grid-template-columns:1fr}.pt-add{grid-template-columns:1fr}.pt-item{flex-direction:column}}
